@@ -18,8 +18,15 @@
             overflow: hidden;
             font-family: 'Inter', 'Noto Sans TC', sans-serif;
             background: linear-gradient(135deg, #0ea5e9 0%, #38bdf8 40%, #bae6fd 100%);
+            transition: background 1.2s ease;
             user-select: none;
             -webkit-tap-highlight-color: transparent;
+        }
+        body.time-sunset {
+            background: linear-gradient(180deg, #4c1d95 0%, #db2777 35%, #f97316 70%, #fde047 100%);
+        }
+        body.time-night {
+            background: linear-gradient(180deg, #020617 0%, #0f172a 45%, #1e1b4b 100%);
         }
         #canvas-container {
             width: 100vw;
@@ -76,6 +83,21 @@
         </div>
     </header>
 
+    <!-- Time of Day Switcher -->
+    <div class="fixed top-4 right-4 sm:top-6 sm:right-6 z-40">
+        <div class="bg-white/75 backdrop-blur-md border border-white/60 shadow-xl rounded-2xl p-1.5 flex items-center gap-1">
+            <button onclick="setTimeOfDay('day')" id="btn-day" class="time-btn px-3 py-1.5 rounded-xl text-xs sm:text-sm font-bold transition-all bg-sky-500 text-white shadow-sm" title="白天">
+                ☀️ 白天
+            </button>
+            <button onclick="setTimeOfDay('sunset')" id="btn-sunset" class="time-btn px-3 py-1.5 rounded-xl text-xs sm:text-sm font-bold transition-all text-slate-700 hover:bg-white/60" title="黃昏">
+                🌅 黃昏
+            </button>
+            <button onclick="setTimeOfDay('night')" id="btn-night" class="time-btn px-3 py-1.5 rounded-xl text-xs sm:text-sm font-bold transition-all text-slate-700 hover:bg-white/60" title="夜晚">
+                🌙 夜晚
+            </button>
+        </div>
+    </div>
+
     <!-- Bottom Quick Navigation Bar -->
     <nav class="fixed bottom-4 left-1/2 -translate-x-1/2 z-40 w-[94%] max-w-3xl">
         <div class="bg-white/75 backdrop-blur-md border border-white/60 shadow-2xl rounded-2xl p-2 flex items-center gap-2 overflow-x-auto no-scrollbar">
@@ -90,9 +112,6 @@
             </button>
             <button onclick="focusAndOpen(3, false)" class="nav-pill shrink-0 flex items-center gap-2 px-3 py-2 rounded-xl bg-indigo-100/90 hover:bg-indigo-200 text-indigo-900 font-bold text-xs sm:text-sm shadow-sm">
                 <span>🌀</span> 回聲迷宮
-            </button>
-            <button onclick="focusAndOpen(4, false)" class="nav-pill shrink-0 flex items-center gap-2 px-3 py-2 rounded-xl bg-rose-100/90 hover:bg-rose-200 text-rose-900 font-bold text-xs sm:text-sm shadow-sm">
-                <span>🔫</span> 公司官網
             </button>
             <button onclick="resetCamera()" class="nav-pill shrink-0 ml-auto px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-900 text-white font-bold text-xs sm:text-sm shadow-sm">
                 重置視角
@@ -127,7 +146,7 @@
                 emoji: '🦆',
                 desc: '黃色小鴨主題旅遊工具',
                 url: 'https://yiwalin.github.io/113221113_travel-duck/',
-                position: { x: -11, y: 0.5, z: -3 },
+                position: { x: -8, y: 0.4, z: -5 },
                 color: 0xfde047
             },
             {
@@ -136,7 +155,7 @@
                 emoji: '💰',
                 desc: '錢錢與金幣主題計算工具',
                 url: 'https://yiwalin.github.io/015012/',
-                position: { x: 11, y: 0.8, z: -3 },
+                position: { x: 8, y: 0.6, z: -5 },
                 color: 0x34d399
             },
             {
@@ -145,7 +164,7 @@
                 emoji: '🌱',
                 desc: '農作物生長與澆水提醒',
                 url: 'https://yiwalin.github.io/Watering-Timer/',
-                position: { x: 0, y: 0.2, z: -10 },
+                position: { x: -8, y: -0.2, z: 5 },
                 color: 0x84cc16
             },
             {
@@ -154,17 +173,8 @@
                 emoji: '🌀',
                 desc: '神祕迷宮與回聲探索遊戲',
                 url: 'https://yiwalin.github.io/Echo-Maze/',
-                position: { x: -7, y: -0.4, z: 7 },
+                position: { x: 8, y: 0.0, z: 5 },
                 color: 0x818cf8
-            },
-            {
-                id: 'company',
-                name: '公司官網',
-                emoji: '🔫',
-                desc: '粉體塗裝噴槍設備展示',
-                url: 'https://yipengtechnology.github.io/epo.co.ltd/',
-                position: { x: 7, y: -0.2, z: 7 },
-                color: 0xf43f5e
             }
         ];
 
@@ -174,6 +184,8 @@
         let scene, camera, renderer, controls;
         let islandGroups = [];
         let clouds = [];
+        let ambientLight, dirLight, hemiLight, oceanMat, starsGroup;
+        let currentTimeMode = 'day';
         let raycaster = new THREE.Raycaster();
         let mouse = new THREE.Vector2();
         let hoveredIsland = null;
@@ -213,10 +225,10 @@
             controls.target.set(0, 0, 0);
 
             // Lights
-            const ambientLight = new THREE.AmbientLight(0xffffff, 0.7);
+            ambientLight = new THREE.AmbientLight(0xffffff, 0.7);
             scene.add(ambientLight);
 
-            const dirLight = new THREE.DirectionalLight(0xfffbeb, 0.9);
+            dirLight = new THREE.DirectionalLight(0xfffbeb, 0.9);
             dirLight.position.set(18, 30, 15);
             dirLight.castShadow = true;
             dirLight.shadow.mapSize.width = 2048;
@@ -230,7 +242,7 @@
             dirLight.shadow.camera.bottom = -d;
             scene.add(dirLight);
 
-            const hemiLight = new THREE.HemisphereLight(0xbae6fd, 0x0284c7, 0.4);
+            hemiLight = new THREE.HemisphereLight(0xbae6fd, 0x0284c7, 0.4);
             scene.add(hemiLight);
 
             // Build Ocean
@@ -239,7 +251,10 @@
             // Build Clouds
             createClouds();
 
-            // Build 5 Custom Islands
+            // Build Stars for Night Mode
+            createStars();
+
+            // Build 4 Custom Islands
             ISLANDS.forEach((data, index) => {
                 const group = createIsland(data, index);
                 scene.add(group);
@@ -258,7 +273,7 @@
         // ==========================================
         function createOcean() {
             const oceanGeo = new THREE.PlaneGeometry(250, 250, 24, 24);
-            const oceanMat = new THREE.MeshStandardMaterial({
+            oceanMat = new THREE.MeshStandardMaterial({
                 color: 0x0ea5e9,
                 roughness: 0.2,
                 metalness: 0.1,
@@ -268,7 +283,7 @@
             });
             const ocean = new THREE.Mesh(oceanGeo, oceanMat);
             ocean.rotation.x = -Math.PI / 2;
-            ocean.position.y = -2.2;
+            ocean.position.y = -0.35;
             ocean.receiveShadow = true;
             scene.add(ocean);
         }
@@ -276,29 +291,118 @@
         function createClouds() {
             const cloudMat = new THREE.MeshStandardMaterial({
                 color: 0xffffff,
-                roughness: 0.9,
+                transparent: true,
+                opacity: 0.85,
                 flatShading: true
             });
 
-            for (let i = 0; i < 14; i++) {
+            for (let i = 0; i < 8; i++) {
                 const cloudGroup = new THREE.Group();
-                const puffs = 3 + Math.floor(Math.random() * 3);
-                for (let j = 0; j < puffs; j++) {
-                    const puffGeo = new THREE.DodecahedronGeometry(1.2 + Math.random() * 1.2, 0);
-                    const puff = new THREE.Mesh(puffGeo, cloudMat);
-                    puff.position.set((j - 1) * 1.3, (Math.random() - 0.5) * 0.5, (Math.random() - 0.5) * 0.8);
+                const puffCount = 3 + Math.floor(Math.random() * 2);
+
+                for (let j = 0; j < puffCount; j++) {
+                    const radius = 0.9 + Math.random() * 0.7;
+                    const puff = new THREE.Mesh(new THREE.SphereGeometry(radius, 8, 6), cloudMat);
+                    puff.position.set(
+                        (j - puffCount / 2) * 1.1,
+                        Math.random() * 0.4,
+                        (Math.random() - 0.5) * 0.6
+                    );
                     cloudGroup.add(puff);
                 }
-                const angle = (i / 14) * Math.PI * 2;
-                const radius = 18 + Math.random() * 14;
+
+                const angle = (i / 8) * Math.PI * 2;
+                const radius = 16 + Math.random() * 14;
                 cloudGroup.position.set(
                     Math.cos(angle) * radius,
-                    5 + Math.random() * 6,
+                    8 + Math.random() * 6,
                     Math.sin(angle) * radius
                 );
-                cloudGroup.userData = { speed: 0.002 + Math.random() * 0.003, radius, angle };
+                cloudGroup.userData = {
+                    angle,
+                    radius,
+                    speed: 0.0008 + Math.random() * 0.0008
+                };
+
                 scene.add(cloudGroup);
                 clouds.push(cloudGroup);
+            }
+        }
+
+        function createStars() {
+            const starGeo = new THREE.BufferGeometry();
+            const starCount = 350;
+            const positions = new Float32Array(starCount * 3);
+            for (let i = 0; i < starCount; i++) {
+                const r = 45 + Math.random() * 55;
+                const theta = Math.random() * Math.PI * 2;
+                const phi = Math.random() * Math.PI * 0.45;
+                positions[i * 3] = r * Math.sin(phi) * Math.cos(theta);
+                positions[i * 3 + 1] = r * Math.cos(phi) + 8;
+                positions[i * 3 + 2] = r * Math.sin(phi) * Math.sin(theta);
+            }
+            starGeo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+            const starMat = new THREE.PointsMaterial({
+                color: 0xffffff,
+                size: 0.65,
+                transparent: true,
+                opacity: 0
+            });
+            starsGroup = new THREE.Points(starGeo, starMat);
+            scene.add(starsGroup);
+        }
+
+        function setTimeOfDay(mode) {
+            currentTimeMode = mode;
+            document.body.classList.remove('time-sunset', 'time-night');
+
+            // Update button active styles
+            document.querySelectorAll('.time-btn').forEach(btn => {
+                btn.classList.remove('bg-sky-500', 'bg-orange-500', 'bg-indigo-600', 'text-white', 'shadow-sm');
+                btn.classList.add('text-slate-700');
+            });
+
+            if (mode === 'day') {
+                document.getElementById('btn-day').classList.add('bg-sky-500', 'text-white', 'shadow-sm');
+                document.getElementById('btn-day').classList.remove('text-slate-700');
+                scene.fog.color.setHex(0x7dd3fc);
+                ambientLight.color.setHex(0xffffff);
+                ambientLight.intensity = 0.7;
+                dirLight.color.setHex(0xfffbeb);
+                dirLight.intensity = 0.9;
+                dirLight.position.set(18, 30, 15);
+                hemiLight.color.setHex(0xbae6fd);
+                hemiLight.groundColor.setHex(0x0284c7);
+                oceanMat.color.setHex(0x0ea5e9);
+                if (starsGroup) starsGroup.material.opacity = 0;
+            } else if (mode === 'sunset') {
+                document.body.classList.add('time-sunset');
+                document.getElementById('btn-sunset').classList.add('bg-orange-500', 'text-white', 'shadow-sm');
+                document.getElementById('btn-sunset').classList.remove('text-slate-700');
+                scene.fog.color.setHex(0xfb923c);
+                ambientLight.color.setHex(0xfde68a);
+                ambientLight.intensity = 0.55;
+                dirLight.color.setHex(0xf97316);
+                dirLight.intensity = 1.1;
+                dirLight.position.set(-28, 12, -18);
+                hemiLight.color.setHex(0xf472b6);
+                hemiLight.groundColor.setHex(0x7c2d12);
+                oceanMat.color.setHex(0xbe185d);
+                if (starsGroup) starsGroup.material.opacity = 0.35;
+            } else if (mode === 'night') {
+                document.body.classList.add('time-night');
+                document.getElementById('btn-night').classList.add('bg-indigo-600', 'text-white', 'shadow-sm');
+                document.getElementById('btn-night').classList.remove('text-slate-700');
+                scene.fog.color.setHex(0x0f172a);
+                ambientLight.color.setHex(0x6366f1);
+                ambientLight.intensity = 0.4;
+                dirLight.color.setHex(0xc7d2fe);
+                dirLight.intensity = 0.65;
+                dirLight.position.set(-15, 25, 18);
+                hemiLight.color.setHex(0x312e81);
+                hemiLight.groundColor.setHex(0x020617);
+                oceanMat.color.setHex(0x1e3a8a);
+                if (starsGroup) starsGroup.material.opacity = 0.9;
             }
         }
 
@@ -347,7 +451,6 @@
             if (data.id === 'salary') topColor = 0x34d399; // Rich emerald
             if (data.id === 'farm') topColor = 0x854d0e; // Soil base
             if (data.id === 'maze') topColor = 0x312e81; // Deep indigo
-            if (data.id === 'company') topColor = 0x64748b; // Industrial slate
 
             const base = createIslandBase(topColor);
             group.add(base);
@@ -357,7 +460,6 @@
             if (data.id === 'salary') buildSalaryTheme(group);
             if (data.id === 'farm') buildFarmTheme(group);
             if (data.id === 'maze') buildMazeTheme(group);
-            if (data.id === 'company') buildCompanyTheme(group);
 
             // Add floating text label directly above the island
             const label = createIslandLabel(data.emoji, data.name);
@@ -605,65 +707,6 @@
             crystal.position.set(0, 1.8, 0);
             crystal.name = 'echoCrystal';
             group.add(crystal);
-        }
-
-        // --- 主題 5: 公司官網 (Powder Coating Spray Gun) ---
-        function buildCompanyTheme(group) {
-            const metalMat = new THREE.MeshStandardMaterial({
-                color: 0xe2e8f0,
-                metalness: 0.7,
-                roughness: 0.25,
-                flatShading: true
-            });
-            const redMat = new THREE.MeshStandardMaterial({
-                color: 0xf43f5e,
-                roughness: 0.4,
-                flatShading: true
-            });
-            const darkMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, flatShading: true });
-
-            // Stand base
-            const pedestal = new THREE.Mesh(new THREE.CylinderGeometry(1.4, 1.6, 0.3, 8), darkMat);
-            pedestal.position.y = 0.5;
-            group.add(pedestal);
-
-            // Stylized Spray Gun
-            const gun = new THREE.Group();
-            gun.position.set(0, 1.8, 0);
-            gun.rotation.y = Math.PI / 4;
-
-            // Barrel
-            const barrel = new THREE.Mesh(new THREE.BoxGeometry(2.2, 0.65, 0.5), metalMat);
-            barrel.castShadow = true;
-            gun.add(barrel);
-
-            // Nozzle (Powder coating tip)
-            const nozzle = new THREE.Mesh(new THREE.ConeGeometry(0.35, 0.7, 6), redMat);
-            nozzle.rotation.z = -Math.PI / 2;
-            nozzle.position.set(1.45, 0, 0);
-            gun.add(nozzle);
-
-            // Handle
-            const handle = new THREE.Mesh(new THREE.BoxGeometry(0.55, 1.4, 0.45), redMat);
-            handle.position.set(-0.5, -0.8, 0);
-            handle.rotation.z = 0.2;
-            handle.castShadow = true;
-            gun.add(handle);
-
-            // Powder Spray Particles / Cone effect
-            const mistGeo = new THREE.ConeGeometry(0.85, 1.6, 8, 1, true);
-            const mistMat = new THREE.MeshBasicMaterial({
-                color: 0xfb7185,
-                transparent: true,
-                opacity: 0.35,
-                side: THREE.DoubleSide
-            });
-            const mist = new THREE.Mesh(mistGeo, mistMat);
-            mist.rotation.z = Math.PI / 2;
-            mist.position.set(2.5, 0, 0);
-            gun.add(mist);
-
-            group.add(gun);
         }
 
         // ==========================================
