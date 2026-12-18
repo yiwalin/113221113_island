@@ -1,0 +1,818 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Yiwa's Web Islands | 我的網頁島嶼</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Three.js r128 -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <!-- OrbitControls -->
+    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+    <!-- Google Fonts -->
+    <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;700;900&family=Inter:wght@400;600;800&display=swap" rel="stylesheet">
+    <style>
+        body {
+            margin: 0;
+            overflow: hidden;
+            font-family: 'Inter', 'Noto Sans TC', sans-serif;
+            background: linear-gradient(135deg, #0ea5e9 0%, #38bdf8 40%, #bae6fd 100%);
+            user-select: none;
+            -webkit-tap-highlight-color: transparent;
+        }
+        #canvas-container {
+            width: 100vw;
+            height: 100vh;
+            position: relative;
+            cursor: grab;
+        }
+        #canvas-container:active {
+            cursor: grabbing;
+        }
+        /* Glassmorphism Tooltip */
+        #tooltip {
+            position: fixed;
+            pointer-events: none;
+            opacity: 0;
+            transform: translate(-50%, -120%) scale(0.95);
+            transition: opacity 0.2s ease, transform 0.2s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+            z-index: 50;
+        }
+        #tooltip.visible {
+            opacity: 1;
+            transform: translate(-50%, -130%) scale(1);
+        }
+        /* Floating UI animations */
+        .nav-pill {
+            transition: all 0.2s ease;
+        }
+        .nav-pill:hover {
+            transform: translateY(-2px);
+        }
+    </style>
+</head>
+<body>
+
+    <!-- 3D Canvas Container -->
+    <div id="canvas-container"></div>
+
+    <!-- Header UI -->
+    <header class="fixed top-4 left-4 right-4 sm:top-6 sm:left-6 sm:right-auto z-40 pointer-events-none">
+        <div class="bg-white/75 backdrop-blur-md border border-white/60 shadow-xl rounded-2xl p-4 sm:px-6 sm:py-4 pointer-events-auto max-w-sm">
+            <div class="flex items-center gap-3">
+                <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-sky-400 to-blue-600 flex items-center justify-center text-white text-xl shadow-md">
+                    🏝️
+                </div>
+                <div>
+                    <h1 class="text-lg sm:text-xl font-black text-slate-800 tracking-tight leading-none">
+                        My Web Islands
+                    </h1>
+                    <p class="text-xs sm:text-sm text-slate-600 mt-1 font-medium">
+                        拖曳旋轉視角 • 點擊島嶼前往專案
+                    </p>
+                </div>
+            </div>
+        </div>
+    </header>
+
+    <!-- Bottom Quick Navigation Bar -->
+    <nav class="fixed bottom-4 left-1/2 -translate-x-1/2 z-40 w-[94%] max-w-3xl">
+        <div class="bg-white/75 backdrop-blur-md border border-white/60 shadow-2xl rounded-2xl p-2 flex items-center gap-2 overflow-x-auto no-scrollbar">
+            <button onclick="focusAndOpen(0, false)" class="nav-pill shrink-0 flex items-center gap-2 px-3 py-2 rounded-xl bg-amber-100/90 hover:bg-amber-200 text-amber-900 font-bold text-xs sm:text-sm shadow-sm">
+                <span>🦆</span> 旅遊鴨
+            </button>
+            <button onclick="focusAndOpen(1, false)" class="nav-pill shrink-0 flex items-center gap-2 px-3 py-2 rounded-xl bg-emerald-100/90 hover:bg-emerald-200 text-emerald-900 font-bold text-xs sm:text-sm shadow-sm">
+                <span>💰</span> 排檔薪資
+            </button>
+            <button onclick="focusAndOpen(2, false)" class="nav-pill shrink-0 flex items-center gap-2 px-3 py-2 rounded-xl bg-lime-100/90 hover:bg-lime-200 text-lime-900 font-bold text-xs sm:text-sm shadow-sm">
+                <span>🌱</span> 澆水計算機
+            </button>
+            <button onclick="focusAndOpen(3, false)" class="nav-pill shrink-0 flex items-center gap-2 px-3 py-2 rounded-xl bg-indigo-100/90 hover:bg-indigo-200 text-indigo-900 font-bold text-xs sm:text-sm shadow-sm">
+                <span>🌀</span> 回聲迷宮
+            </button>
+            <button onclick="focusAndOpen(4, false)" class="nav-pill shrink-0 flex items-center gap-2 px-3 py-2 rounded-xl bg-rose-100/90 hover:bg-rose-200 text-rose-900 font-bold text-xs sm:text-sm shadow-sm">
+                <span>🔫</span> 公司官網
+            </button>
+            <button onclick="resetCamera()" class="nav-pill shrink-0 ml-auto px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-900 text-white font-bold text-xs sm:text-sm shadow-sm">
+                重置視角
+            </button>
+        </div>
+    </nav>
+
+    <!-- Floating Hover Tooltip -->
+    <div id="tooltip" class="bg-white/90 backdrop-blur-md border border-white shadow-2xl rounded-2xl px-4 py-3 text-center min-w-[160px]">
+        <div id="tooltip-emoji" class="text-2xl mb-1"></div>
+        <div id="tooltip-title" class="text-base font-black text-slate-800"></div>
+        <div id="tooltip-desc" class="text-xs text-slate-500 mt-0.5 font-medium"></div>
+        <div class="mt-2 inline-block px-2.5 py-1 rounded-full bg-sky-500 text-white text-[10px] font-bold tracking-wide">
+            點擊跳轉 ↗
+        </div>
+    </div>
+
+    <!-- Custom Modal / Toast for Redirect Feedback (No alert()) -->
+    <div id="redirect-toast" class="fixed top-6 right-6 z-50 bg-slate-900/90 text-white px-5 py-3 rounded-xl shadow-2xl text-sm font-bold transform translate-y-[-150%] opacity-0 transition-all duration-300 flex items-center gap-2">
+        <span class="animate-spin">⏳</span>
+        <span id="redirect-text">正在前往島嶼...</span>
+    </div>
+
+    <script>
+        // ==========================================
+        // 1. 島嶼資料設定 (Island Data Configuration)
+        // ==========================================
+        const ISLANDS = [
+            {
+                id: 'duck',
+                name: '旅遊鴨',
+                emoji: '🦆',
+                desc: '黃色小鴨主題旅遊工具',
+                url: 'https://yiwalin.github.io/113221113_travel-duck/',
+                position: { x: -11, y: 0.5, z: -3 },
+                color: 0xfde047
+            },
+            {
+                id: 'salary',
+                name: '排檔薪資計算表',
+                emoji: '💰',
+                desc: '錢錢與金幣主題計算工具',
+                url: 'https://yiwalin.github.io/015012/',
+                position: { x: 11, y: 0.8, z: -3 },
+                color: 0x34d399
+            },
+            {
+                id: 'farm',
+                name: '作物澆水時機計算機',
+                emoji: '🌱',
+                desc: '農作物生長與澆水提醒',
+                url: 'https://yiwalin.github.io/Watering-Timer/',
+                position: { x: 0, y: 0.2, z: -10 },
+                color: 0x84cc16
+            },
+            {
+                id: 'maze',
+                name: '回聲迷宮',
+                emoji: '🌀',
+                desc: '神祕迷宮與回聲探索遊戲',
+                url: 'https://yiwalin.github.io/Echo-Maze/',
+                position: { x: -7, y: -0.4, z: 7 },
+                color: 0x818cf8
+            },
+            {
+                id: 'company',
+                name: '公司官網',
+                emoji: '🔫',
+                desc: '粉體塗裝噴槍設備展示',
+                url: 'https://yipengtechnology.github.io/epo.co.ltd/',
+                position: { x: 7, y: -0.2, z: 7 },
+                color: 0xf43f5e
+            }
+        ];
+
+        // ==========================================
+        // 2. Three.js 場景初始化 (Scene Setup)
+        // ==========================================
+        let scene, camera, renderer, controls;
+        let islandGroups = [];
+        let clouds = [];
+        let raycaster = new THREE.Raycaster();
+        let mouse = new THREE.Vector2();
+        let hoveredIsland = null;
+        let isDragging = false;
+        let pointerDownPos = { x: 0, y: 0 };
+
+        // Camera smooth transition target
+        let targetCamPos = null;
+        let targetLookAt = null;
+
+        function init() {
+            const container = document.getElementById('canvas-container');
+
+            // Scene
+            scene = new THREE.Scene();
+            scene.fog = new THREE.FogExp2(0x7dd3fc, 0.012);
+
+            // Camera
+            camera = new THREE.PerspectiveCamera(45, window.innerWidth / window.innerHeight, 0.1, 1000);
+            camera.position.set(0, 16, 26);
+
+            // Renderer
+            renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+            renderer.setSize(window.innerWidth, window.innerHeight);
+            renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+            renderer.shadowMap.enabled = true;
+            renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+            container.appendChild(renderer.domElement);
+
+            // OrbitControls
+            controls = new THREE.OrbitControls(camera, renderer.domElement);
+            controls.enableDamping = true;
+            controls.dampingFactor = 0.05;
+            controls.maxPolarAngle = Math.PI / 2 - 0.08; // Prevent going under water
+            controls.minDistance = 8;
+            controls.maxDistance = 45;
+            controls.target.set(0, 0, 0);
+
+            // Lights
+            const ambientLight = new THREE.AmbientLight(0xffffff, 0.7);
+            scene.add(ambientLight);
+
+            const dirLight = new THREE.DirectionalLight(0xfffbeb, 0.9);
+            dirLight.position.set(18, 30, 15);
+            dirLight.castShadow = true;
+            dirLight.shadow.mapSize.width = 2048;
+            dirLight.shadow.mapSize.height = 2048;
+            dirLight.shadow.camera.near = 5;
+            dirLight.shadow.camera.far = 80;
+            const d = 25;
+            dirLight.shadow.camera.left = -d;
+            dirLight.shadow.camera.right = d;
+            dirLight.shadow.camera.top = d;
+            dirLight.shadow.camera.bottom = -d;
+            scene.add(dirLight);
+
+            const hemiLight = new THREE.HemisphereLight(0xbae6fd, 0x0284c7, 0.4);
+            scene.add(hemiLight);
+
+            // Build Ocean
+            createOcean();
+
+            // Build Clouds
+            createClouds();
+
+            // Build 5 Custom Islands
+            ISLANDS.forEach((data, index) => {
+                const group = createIsland(data, index);
+                scene.add(group);
+                islandGroups.push(group);
+            });
+
+            // Events
+            window.addEventListener('resize', onWindowResize);
+            container.addEventListener('pointermove', onPointerMove);
+            container.addEventListener('pointerdown', onPointerDown);
+            container.addEventListener('pointerup', onPointerUp);
+        }
+
+        // ==========================================
+        // 3. 環境元素：海洋與雲朵 (Environment)
+        // ==========================================
+        function createOcean() {
+            const oceanGeo = new THREE.PlaneGeometry(250, 250, 24, 24);
+            const oceanMat = new THREE.MeshStandardMaterial({
+                color: 0x0ea5e9,
+                roughness: 0.2,
+                metalness: 0.1,
+                transparent: true,
+                opacity: 0.85,
+                flatShading: true
+            });
+            const ocean = new THREE.Mesh(oceanGeo, oceanMat);
+            ocean.rotation.x = -Math.PI / 2;
+            ocean.position.y = -2.2;
+            ocean.receiveShadow = true;
+            scene.add(ocean);
+        }
+
+        function createClouds() {
+            const cloudMat = new THREE.MeshStandardMaterial({
+                color: 0xffffff,
+                roughness: 0.9,
+                flatShading: true
+            });
+
+            for (let i = 0; i < 14; i++) {
+                const cloudGroup = new THREE.Group();
+                const puffs = 3 + Math.floor(Math.random() * 3);
+                for (let j = 0; j < puffs; j++) {
+                    const puffGeo = new THREE.DodecahedronGeometry(1.2 + Math.random() * 1.2, 0);
+                    const puff = new THREE.Mesh(puffGeo, cloudMat);
+                    puff.position.set((j - 1) * 1.3, (Math.random() - 0.5) * 0.5, (Math.random() - 0.5) * 0.8);
+                    cloudGroup.add(puff);
+                }
+                const angle = (i / 14) * Math.PI * 2;
+                const radius = 18 + Math.random() * 14;
+                cloudGroup.position.set(
+                    Math.cos(angle) * radius,
+                    5 + Math.random() * 6,
+                    Math.sin(angle) * radius
+                );
+                cloudGroup.userData = { speed: 0.002 + Math.random() * 0.003, radius, angle };
+                scene.add(cloudGroup);
+                clouds.push(cloudGroup);
+            }
+        }
+
+        // ==========================================
+        // 4. 島嶼基底與 5 大主題建模 (Islands)
+        // ==========================================
+        function createIslandBase(topColor) {
+            const baseGroup = new THREE.Group();
+
+            // Rocky inverted cone bottom
+            const rockGeo = new THREE.ConeGeometry(3.2, 3.6, 7);
+            const rockMat = new THREE.MeshStandardMaterial({ color: 0x92400e, flatShading: true });
+            const rock = new THREE.Mesh(rockGeo, rockMat);
+            rock.rotation.x = Math.PI;
+            rock.position.y = -1.8;
+            rock.castShadow = true;
+            rock.receiveShadow = true;
+            baseGroup.add(rock);
+
+            // Top Grass / Surface Layer
+            const topGeo = new THREE.CylinderGeometry(3.3, 3.1, 0.7, 7);
+            const topMat = new THREE.MeshStandardMaterial({ color: topColor, flatShading: true });
+            const top = new THREE.Mesh(topGeo, topMat);
+            top.position.y = 0;
+            top.castShadow = true;
+            top.receiveShadow = true;
+            baseGroup.add(top);
+
+            return baseGroup;
+        }
+
+        function createIsland(data, index) {
+            const group = new THREE.Group();
+            group.position.set(data.position.x, data.position.y, data.position.z);
+            group.userData = {
+                index,
+                data,
+                baseY: data.position.y,
+                floatOffset: index * 1.3,
+                targetScale: 1
+            };
+
+            // Add Base depending on theme
+            let topColor = 0x4ade80;
+            if (data.id === 'duck') topColor = 0x7dd3fc; // Water pool surface
+            if (data.id === 'salary') topColor = 0x34d399; // Rich emerald
+            if (data.id === 'farm') topColor = 0x854d0e; // Soil base
+            if (data.id === 'maze') topColor = 0x312e81; // Deep indigo
+            if (data.id === 'company') topColor = 0x64748b; // Industrial slate
+
+            const base = createIslandBase(topColor);
+            group.add(base);
+
+            // Theme Specific Decorations
+            if (data.id === 'duck') buildDuckTheme(group);
+            if (data.id === 'salary') buildSalaryTheme(group);
+            if (data.id === 'farm') buildFarmTheme(group);
+            if (data.id === 'maze') buildMazeTheme(group);
+            if (data.id === 'company') buildCompanyTheme(group);
+
+            // Add floating text label directly above the island
+            const label = createIslandLabel(data.emoji, data.name);
+            label.position.set(0, 4.0, 0);
+            group.add(label);
+
+            return group;
+        }
+
+        // --- 建立島嶼上方的 3D 浮動文字標籤 (Floating Sprite Label) ---
+        function createIslandLabel(emoji, name) {
+            const canvas = document.createElement('canvas');
+            const ctx = canvas.getContext('2d');
+            canvas.width = 512;
+            canvas.height = 128;
+
+            const text = `${emoji} ${name}`;
+            ctx.font = 'bold 40px "Noto Sans TC", "Inter", sans-serif';
+            const textMetrics = ctx.measureText(text);
+            const pillWidth = Math.min(480, Math.max(200, textMetrics.width + 64));
+            const pillHeight = 84;
+            const x = (canvas.width - pillWidth) / 2;
+            const y = (canvas.height - pillHeight) / 2;
+            const radius = 42;
+
+            // Shadow
+            ctx.shadowColor = 'rgba(15, 23, 42, 0.28)';
+            ctx.shadowBlur = 16;
+            ctx.shadowOffsetY = 6;
+
+            // Rounded pill background
+            ctx.fillStyle = 'rgba(255, 255, 255, 0.92)';
+            ctx.beginPath();
+            ctx.moveTo(x + radius, y);
+            ctx.lineTo(x + pillWidth - radius, y);
+            ctx.quadraticCurveTo(x + pillWidth, y, x + pillWidth, y + radius);
+            ctx.lineTo(x + pillWidth, y + pillHeight - radius);
+            ctx.quadraticCurveTo(x + pillWidth, y + pillHeight, x + pillWidth - radius, y + pillHeight);
+            ctx.lineTo(x + radius, y + pillHeight);
+            ctx.quadraticCurveTo(x, y + pillHeight, x, y + pillHeight - radius);
+            ctx.lineTo(x, y + radius);
+            ctx.quadraticCurveTo(x, y, x + radius, y);
+            ctx.closePath();
+            ctx.fill();
+
+            // Border
+            ctx.shadowColor = 'transparent';
+            ctx.lineWidth = 4;
+            ctx.strokeStyle = 'rgba(255, 255, 255, 1)';
+            ctx.stroke();
+
+            // Text
+            ctx.fillStyle = '#0f172a';
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.fillText(text, canvas.width / 2, canvas.height / 2 + 2);
+
+            const texture = new THREE.CanvasTexture(canvas);
+            texture.minFilter = THREE.LinearFilter;
+            const spriteMat = new THREE.SpriteMaterial({
+                map: texture,
+                transparent: true,
+                depthTest: false
+            });
+            const sprite = new THREE.Sprite(spriteMat);
+            sprite.scale.set(5.2, 1.3, 1);
+            return sprite;
+        }
+
+        // --- 主題 1: 旅遊鴨 (Yellow Duck) ---
+        function buildDuckTheme(group) {
+            const yellowMat = new THREE.MeshStandardMaterial({ color: 0xfacc15, flatShading: true });
+            const orangeMat = new THREE.MeshStandardMaterial({ color: 0xf97316, flatShading: true });
+            const blackMat = new THREE.MeshStandardMaterial({ color: 0x0f172a });
+
+            const duck = new THREE.Group();
+            duck.position.y = 0.9;
+
+            // Body
+            const body = new THREE.Mesh(new THREE.SphereGeometry(1.1, 10, 8), yellowMat);
+            body.scale.set(1, 0.8, 1.3);
+            body.castShadow = true;
+            duck.add(body);
+
+            // Head
+            const head = new THREE.Mesh(new THREE.SphereGeometry(0.75, 10, 8), yellowMat);
+            head.position.set(0, 1.0, 0.65);
+            head.castShadow = true;
+            duck.add(head);
+
+            // Beak
+            const beak = new THREE.Mesh(new THREE.ConeGeometry(0.32, 0.7, 6), orangeMat);
+            beak.rotation.x = Math.PI / 2;
+            beak.position.set(0, 0.9, 1.45);
+            duck.add(beak);
+
+            // Eyes
+            const eyeGeo = new THREE.SphereGeometry(0.1, 6, 6);
+            const eyeL = new THREE.Mesh(eyeGeo, blackMat);
+            eyeL.position.set(0.32, 1.2, 1.2);
+            const eyeR = new THREE.Mesh(eyeGeo, blackMat);
+            eyeR.position.set(-0.32, 1.2, 1.2);
+            duck.add(eyeL, eyeR);
+
+            // Wings
+            const wingGeo = new THREE.SphereGeometry(0.5, 8, 6);
+            wingGeo.scale(0.3, 0.6, 1);
+            const wingL = new THREE.Mesh(wingGeo, yellowMat);
+            wingL.position.set(1.05, 0.1, 0);
+            const wingR = new THREE.Mesh(wingGeo, yellowMat);
+            wingR.position.set(-1.05, 0.1, 0);
+            duck.add(wingL, wingR);
+
+            // Little travel suitcase beside duck
+            const caseMat = new THREE.MeshStandardMaterial({ color: 0xef4444, flatShading: true });
+            const suitcase = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.6, 0.35), caseMat);
+            suitcase.position.set(-1.4, 0.65, -0.5);
+            suitcase.rotation.y = 0.4;
+            suitcase.castShadow = true;
+            group.add(suitcase);
+
+            group.add(duck);
+        }
+
+        // --- 主題 2: 排檔薪資計算表 (Money & Gold Coins) ---
+        function buildSalaryTheme(group) {
+            const goldMat = new THREE.MeshStandardMaterial({
+                color: 0xfbbf24,
+                metalness: 0.6,
+                roughness: 0.2,
+                flatShading: true
+            });
+            const billMat = new THREE.MeshStandardMaterial({ color: 0x10b981, flatShading: true });
+
+            // Coin Stacks
+            const stackHeights = [5, 8, 3, 6];
+            const stackCoords = [
+                { x: -1.1, z: -0.6 },
+                { x: 0.2, z: -0.2 },
+                { x: 1.2, z: 0.4 },
+                { x: -0.6, z: 1.0 }
+            ];
+
+            stackHeights.forEach((h, i) => {
+                for (let j = 0; j < h; j++) {
+                    const coin = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.55, 0.18, 12), goldMat);
+                    coin.position.set(stackCoords[i].x, 0.45 + j * 0.2, stackCoords[i].z);
+                    coin.castShadow = true;
+                    group.add(coin);
+                }
+            });
+
+            // Green Banknote bundle
+            const bills = new THREE.Mesh(new THREE.BoxGeometry(1.4, 0.6, 0.8), billMat);
+            bills.position.set(0.9, 0.65, -1.0);
+            bills.rotation.y = -0.35;
+            bills.castShadow = true;
+            group.add(bills);
+
+            // Band around banknotes
+            const band = new THREE.Mesh(
+                new THREE.BoxGeometry(0.35, 0.62, 0.82),
+                new THREE.MeshStandardMaterial({ color: 0xfef3c7 })
+            );
+            band.position.copy(bills.position);
+            band.rotation.copy(bills.rotation);
+            group.add(band);
+        }
+
+        // --- 主題 3: 作物澆水時機計算機 (Crops & Watering Can) ---
+        function buildFarmTheme(group) {
+            const cropGreen = new THREE.MeshStandardMaterial({ color: 0x4ade80, flatShading: true });
+            const carrotMat = new THREE.MeshStandardMaterial({ color: 0xf97316, flatShading: true });
+            const canMat = new THREE.MeshStandardMaterial({ color: 0x38bdf8, metalness: 0.3, flatShading: true });
+
+            // Farm rows
+            for (let x = -1.2; x <= 1.2; x += 1.2) {
+                const row = new THREE.Mesh(
+                    new THREE.BoxGeometry(0.8, 0.25, 2.6),
+                    new THREE.MeshStandardMaterial({ color: 0x5c3415 })
+                );
+                row.position.set(x, 0.4, 0);
+                group.add(row);
+
+                // Crops in each row
+                for (let z = -0.9; z <= 0.9; z += 0.9) {
+                    const sprout = new THREE.Mesh(new THREE.ConeGeometry(0.25, 0.7, 5), cropGreen);
+                    sprout.position.set(x, 0.85, z);
+                    sprout.castShadow = true;
+                    group.add(sprout);
+
+                    const veg = new THREE.Mesh(new THREE.SphereGeometry(0.18, 6, 6), carrotMat);
+                    veg.position.set(x, 0.55, z);
+                    group.add(veg);
+                }
+            }
+
+            // Cute Watering Can
+            const canGroup = new THREE.Group();
+            const canBody = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.5, 0.9, 8), canMat);
+            canBody.castShadow = true;
+            canGroup.add(canBody);
+
+            const spout = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.16, 0.8, 6), canMat);
+            spout.position.set(0.55, 0.2, 0);
+            spout.rotation.z = -Math.PI / 3;
+            canGroup.add(spout);
+
+            canGroup.position.set(1.6, 1.0, 1.0);
+            canGroup.rotation.y = -0.6;
+            group.add(canGroup);
+        }
+
+        // --- 主題 4: 回聲迷宮 (Maze Walls & Glowing Core) ---
+        function buildMazeTheme(group) {
+            const wallMat = new THREE.MeshStandardMaterial({ color: 0x6366f1, flatShading: true });
+            const glowMat = new THREE.MeshStandardMaterial({
+                color: 0xa5b4fc,
+                emissive: 0x818cf8,
+                emissiveIntensity: 0.9
+            });
+
+            // Outer Maze Walls
+            const wallSpecs = [
+                { w: 3.4, h: 1.4, d: 0.35, x: 0, z: -1.6 },
+                { w: 3.4, h: 1.4, d: 0.35, x: 0, z: 1.6 },
+                { w: 0.35, h: 1.4, d: 3.4, x: -1.6, z: 0 },
+                { w: 0.35, h: 1.4, d: 2.2, x: 1.6, z: -0.6 },
+                // Inner Walls
+                { w: 1.8, h: 1.1, d: 0.3, x: -0.3, z: -0.6 },
+                { w: 0.3, h: 1.1, d: 1.6, x: 0.6, z: 0.3 },
+                { w: 1.2, h: 1.1, d: 0.3, x: -0.8, z: 0.6 }
+            ];
+
+            wallSpecs.forEach(s => {
+                const wall = new THREE.Mesh(new THREE.BoxGeometry(s.w, s.h, s.d), wallMat);
+                wall.position.set(s.x, 0.35 + s.h / 2, s.z);
+                wall.castShadow = true;
+                wall.receiveShadow = true;
+                group.add(wall);
+            });
+
+            // Floating Echo Crystal inside Maze
+            const crystal = new THREE.Mesh(new THREE.OctahedronGeometry(0.45, 0), glowMat);
+            crystal.position.set(0, 1.8, 0);
+            crystal.name = 'echoCrystal';
+            group.add(crystal);
+        }
+
+        // --- 主題 5: 公司官網 (Powder Coating Spray Gun) ---
+        function buildCompanyTheme(group) {
+            const metalMat = new THREE.MeshStandardMaterial({
+                color: 0xe2e8f0,
+                metalness: 0.7,
+                roughness: 0.25,
+                flatShading: true
+            });
+            const redMat = new THREE.MeshStandardMaterial({
+                color: 0xf43f5e,
+                roughness: 0.4,
+                flatShading: true
+            });
+            const darkMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, flatShading: true });
+
+            // Stand base
+            const pedestal = new THREE.Mesh(new THREE.CylinderGeometry(1.4, 1.6, 0.3, 8), darkMat);
+            pedestal.position.y = 0.5;
+            group.add(pedestal);
+
+            // Stylized Spray Gun
+            const gun = new THREE.Group();
+            gun.position.set(0, 1.8, 0);
+            gun.rotation.y = Math.PI / 4;
+
+            // Barrel
+            const barrel = new THREE.Mesh(new THREE.BoxGeometry(2.2, 0.65, 0.5), metalMat);
+            barrel.castShadow = true;
+            gun.add(barrel);
+
+            // Nozzle (Powder coating tip)
+            const nozzle = new THREE.Mesh(new THREE.ConeGeometry(0.35, 0.7, 6), redMat);
+            nozzle.rotation.z = -Math.PI / 2;
+            nozzle.position.set(1.45, 0, 0);
+            gun.add(nozzle);
+
+            // Handle
+            const handle = new THREE.Mesh(new THREE.BoxGeometry(0.55, 1.4, 0.45), redMat);
+            handle.position.set(-0.5, -0.8, 0);
+            handle.rotation.z = 0.2;
+            handle.castShadow = true;
+            gun.add(handle);
+
+            // Powder Spray Particles / Cone effect
+            const mistGeo = new THREE.ConeGeometry(0.85, 1.6, 8, 1, true);
+            const mistMat = new THREE.MeshBasicMaterial({
+                color: 0xfb7185,
+                transparent: true,
+                opacity: 0.35,
+                side: THREE.DoubleSide
+            });
+            const mist = new THREE.Mesh(mistGeo, mistMat);
+            mist.rotation.z = Math.PI / 2;
+            mist.position.set(2.5, 0, 0);
+            gun.add(mist);
+
+            group.add(gun);
+        }
+
+        // ==========================================
+        // 5. 互動與跳轉控制 (Interactions)
+        // ==========================================
+        function onWindowResize() {
+            camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+        }
+
+        function onPointerDown(e) {
+            isDragging = false;
+            pointerDownPos.x = e.clientX;
+            pointerDownPos.y = e.clientY;
+            // Cancel camera auto-focus when user grabs
+            targetCamPos = null;
+            targetLookAt = null;
+        }
+
+        function onPointerMove(e) {
+            if (Math.hypot(e.clientX - pointerDownPos.x, e.clientY - pointerDownPos.y) > 6) {
+                isDragging = true;
+            }
+
+            mouse.x = (e.clientX / window.innerWidth) * 2 - 1;
+            mouse.y = -(e.clientY / window.innerHeight) * 2 + 1;
+
+            raycaster.setFromCamera(mouse, camera);
+            const intersects = raycaster.intersectObjects(islandGroups, true);
+
+            const tooltip = document.getElementById('tooltip');
+
+            if (intersects.length > 0) {
+                // Find root island group
+                let obj = intersects[0].object;
+                while (obj.parent && !islandGroups.includes(obj)) {
+                    obj = obj.parent;
+                }
+                if (islandGroups.includes(obj)) {
+                    hoveredIsland = obj;
+                    document.body.style.cursor = 'pointer';
+
+                    const data = obj.userData.data;
+                    document.getElementById('tooltip-emoji').textContent = data.emoji;
+                    document.getElementById('tooltip-title').textContent = data.name;
+                    document.getElementById('tooltip-desc').textContent = data.desc;
+
+                    tooltip.style.left = `${e.clientX}px`;
+                    tooltip.style.top = `${e.clientY}px`;
+                    tooltip.classList.add('visible');
+                    return;
+                }
+            }
+
+            hoveredIsland = null;
+            document.body.style.cursor = 'default';
+            tooltip.classList.remove('visible');
+        }
+
+        function onPointerUp(e) {
+            if (isDragging) return;
+            if (hoveredIsland) {
+                openIslandUrl(hoveredIsland.userData.data);
+            }
+        }
+
+        function openIslandUrl(data) {
+            const toast = document.getElementById('redirect-toast');
+            const text = document.getElementById('redirect-text');
+            text.textContent = `正在前往「${data.name}」...`;
+            toast.style.transform = 'translateY(0)';
+            toast.style.opacity = '1';
+
+            setTimeout(() => {
+                window.open(data.url, '_blank', 'noopener,noreferrer');
+                toast.style.transform = 'translateY(-150%)';
+                toast.style.opacity = '0';
+            }, 350);
+        }
+
+        function focusAndOpen(index, openImmediately = false) {
+            const island = islandGroups[index];
+            if (!island) return;
+            const pos = island.position;
+            targetLookAt = new THREE.Vector3(pos.x, pos.y + 1, pos.z);
+            targetCamPos = new THREE.Vector3(pos.x, pos.y + 7, pos.z + 11);
+
+            if (openImmediately) {
+                openIslandUrl(island.userData.data);
+            }
+        }
+
+        function resetCamera() {
+            targetCamPos = new THREE.Vector3(0, 16, 26);
+            targetLookAt = new THREE.Vector3(0, 0, 0);
+        }
+
+        // ==========================================
+        // 6. 動畫迴圈 (Animation Loop)
+        // ==========================================
+        const clock = new THREE.Clock();
+
+        function animate() {
+            requestAnimationFrame(animate);
+            const t = clock.getElapsedTime();
+
+            // Float islands gently & scale on hover
+            islandGroups.forEach(group => {
+                const { baseY, floatOffset } = group.userData;
+                group.position.y = baseY + Math.sin(t * 1.2 + floatOffset) * 0.25;
+
+                const isHovered = (group === hoveredIsland);
+                const targetS = isHovered ? 1.12 : 1.0;
+                group.scale.lerp(new THREE.Vector3(targetS, targetS, targetS), 0.12);
+
+                // Special animation for Maze crystal
+                const crystal = group.getObjectByName('echoCrystal');
+                if (crystal) {
+                    crystal.rotation.y = t * 1.5;
+                    crystal.position.y = 1.8 + Math.sin(t * 3) * 0.2;
+                }
+            });
+
+            // Orbit clouds
+            clouds.forEach(c => {
+                c.userData.angle += c.userData.speed;
+                c.position.x = Math.cos(c.userData.angle) * c.userData.radius;
+                c.position.z = Math.sin(c.userData.angle) * c.userData.radius;
+            });
+
+            // Smooth camera transition
+            if (targetCamPos && targetLookAt) {
+                camera.position.lerp(targetCamPos, 0.06);
+                controls.target.lerp(targetLookAt, 0.06);
+                if (camera.position.distanceTo(targetCamPos) < 0.2) {
+                    targetCamPos = null;
+                    targetLookAt = null;
+                }
+            }
+
+            controls.update();
+            renderer.render(scene, camera);
+        }
+
+        window.onload = function () {
+            init();
+            animate();
+        };
+    </script>
+</body>
+</html>
